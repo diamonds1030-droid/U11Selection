@@ -2,7 +2,7 @@ import type { EventKey, Measurement, Player } from "./types";
 
 export const eventNames: Record<EventKey, string> = {
   sprint50: "50m走", shuttle: "20mシャトルラン", turn: "ターン",
-  juggling: "リフティング", throwIn: "スローイン", dribble: "コーンドリブル"
+  juggling: "リフティング", throwIn: "スローイン", dribble: "コーンドリブル", game: "試合評価"
 };
 export const rankEvents: EventKey[] = ["sprint50", "shuttle", "turn", "dribble"];
 
