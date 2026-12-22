@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, type User } from "firebase/auth";
-import { addDoc, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db, firebaseConfigured } from "./firebase";
 import { eventNames, eventScore, gamePoints, numericTotal, rankFor, rankPoints } from "./scoring";
 import type { EventKey, Measurement, Player, Cone, ThrowResult, CoachRating } from "./types";
@@ -39,17 +39,47 @@ export default function App() {
   },[user]);
 
   const myRecord = (p:Player,e:EventKey) => records.find(r=>r.playerId===p.id && r.event===e && r.coachUid===(user?.uid ?? "demo"));
-  const updateRecord = async (p:Player,e:EventKey, patch:Partial<Measurement>) => {
-    const uid = user?.uid ?? "demo";
-    const existing = myRecord(p,e);
-    const data = {...existing,...patch,playerId:p.id,event:e,coachUid:uid,updatedAt:Date.now()};
-    if (db && user) {
-      const id = `${p.id}_${e}_${uid}`;
-      await setDoc(doc(db,"measurements",id),data,{merge:true});
-    } else {
-      setRecords(old=>[...old.filter(r=>!(r.playerId===p.id && r.event===e && r.coachUid===uid)),data]);
-    }
+  
+  const updateRecord = async (p: Player, e: EventKey, patch: Partial<Measurement>) => {
+  const uid = user?.uid ?? "demo";
+  const existing = myRecord(p, e);
+  const data = {
+    ...existing,
+    ...patch,
+    playerId: p.id,
+    event: e,
+    coachUid: uid,
+    updatedAt: Date.now(),
   };
+
+  if (db && user) {
+    const id = `${p.id}_${e}_${uid}`;
+    const firestorePatch: Record<string, unknown> = {
+      ...patch,
+      playerId: p.id,
+      event: e,
+      coachUid: uid,
+      updatedAt: Date.now(),
+    };
+    if ("value" in patch && patch.value === undefined) firestorePatch.value = deleteField();
+    if ("attempt1" in patch && patch.attempt1 === undefined) firestorePatch.attempt1 = deleteField();
+    if ("attempt2" in patch && patch.attempt2 === undefined) firestorePatch.attempt2 = deleteField();
+    if ("technical" in patch && patch.technical === undefined) firestorePatch.technical = deleteField();
+
+    await setDoc(doc(db, "measurements", id), firestorePatch, { merge: true });
+    setRecords((old) => {
+      const base = old.filter((r) => !(r.playerId === p.id && r.event === e && r.coachUid === uid));
+      const next = { ...data };
+      if (next.value === undefined) delete next.value;
+      if (next.attempt1 === undefined) delete next.attempt1;
+      if (next.attempt2 === undefined) delete next.attempt2;
+      if (next.technical === undefined) delete next.technical;
+      return [...base, next];
+    });
+  } else {
+    setRecords((old) => [...old.filter((r) => !(r.playerId === p.id && r.event === e && r.coachUid === uid)), data]);
+  }
+};
   const updateRating = async (p:Player, patch:Partial<CoachRating>) => {
     const uid=user?.uid ?? "demo";
     const data={...ratings.find(r=>r.playerId===p.id && r.coachUid===uid),...patch,playerId:p.id,coachUid:uid,comment:patch.comment ?? ratings.find(r=>r.playerId===p.id && r.coachUid===uid)?.comment ?? "",updatedAt:Date.now()};
