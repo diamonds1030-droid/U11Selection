@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useState } from "react";
+import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, type User } from "firebase/auth";
+import { addDoc, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc } from "firebase/firestore";
+import { auth, db, firebaseConfigured } from "./firebase";
+import { eventNames, eventScore, gamePoints, numericTotal, rankFor, rankPoints } from "./scoring";
+import type { EventKey, Measurement, Player, Cone, ThrowResult, CoachRating } from "./types";
+
+const initialPlayers: Player[] = Array.from({length:21}, (_,i)=>({id:`demo-${i+1}`,name:`選手${String(i+1).padStart(2,"0")}`,number:String(i+1)}));
+const eventOrder: EventKey[] = ["sprint50","shuttle","turn","juggling","throwIn","dribble"];
+const coneLabels: Record<Cone,string> = {far:"遠",middle:"中",near:"近"};
+const resultLabels: Record<ThrowResult,string> = {...coneLabels,miss:"命中なし",foul:"ファールスロー"};
+
+export default function App() {
+  const [user,setUser] = useState<User|null>(null);
+  const [email,setEmail] = useState(""); const [password,setPassword] = useState("");
+  const [authMode,setAuthMode] = useState<"login"|"register">("login");
+  const [players,setPlayers] = useState<Player[]>(initialPlayers);
+  const [records,setRecords] = useState<Measurement[]>([]);
+  const [ratings,setRatings] = useState<CoachRating[]>([]);
+  const [selectedEvent,setSelectedEvent] = useState<EventKey>("sprint50");
+  const [tab,setTab] = useState<"input"|"ranking"|"players">("input");
+  const [notice,setNotice] = useState("");
+  const [newName,setNewName] = useState("");
+
+  useEffect(()=> {
+    if (!auth) return;
+    return onAuthStateChanged(auth, setUser);
+  },[]);
+  useEffect(()=> {
+    if (!db || !user) { setRecords([]); setRatings([]); return; }
+    const unsubM = onSnapshot(collection(db,"measurements"), snap =>
+      setRecords(snap.docs.map(d=>({...(d.data() as Measurement), id:d.id} as Measurement & {id:string}))));
+    const unsubR = onSnapshot(collection(db,"coachRatings"), snap =>
+      setRatings(snap.docs.map(d=>d.data() as CoachRating)));
+    const unsubP = onSnapshot(collection(db,"players"), snap => {
+      if (!snap.empty) setPlayers(snap.docs.map(d=>({...(d.data() as Player),id:d.id})));
+    });
+    return ()=>{unsubM();unsubR();unsubP();};
+  },[user]);
+
+  const myRecord = (p:Player,e:EventKey) => records.find(r=>r.playerId===p.id && r.event===e && r.coachUid===(user?.uid ?? "demo"));
+  const updateRecord = async (p:Player,e:EventKey, patch:Partial<Measurement>) => {
+    const uid = user?.uid ?? "demo";
+    const existing = myRecord(p,e);
+    const data = {...existing,...patch,playerId:p.id,event:e,coachUid:uid,updatedAt:Date.now()};
+    if (db && user) {
+      const id = `${p.id}_${e}_${uid}`;
+      await setDoc(doc(db,"measurements",id),data,{merge:true});
+    } else {
+      setRecords(old=>[...old.filter(r=>!(r.playerId===p.id && r.event===e && r.coachUid===uid)),data]);
+    }
+  };
+  const updateRating = async (p:Player, patch:Partial<CoachRating>) => {
+    const uid=user?.uid ?? "demo";
+    const data={...ratings.find(r=>r.playerId===p.id && r.coachUid===uid),...patch,playerId:p.id,coachUid:uid,comment:patch.comment ?? ratings.find(r=>r.playerId===p.id && r.coachUid===uid)?.comment ?? "",updatedAt:Date.now()};
+    if(db && user) await setDoc(doc(db,"coachRatings",`${p.id}_${uid}`),data,{merge:true});
+    else setRatings(old=>[...old.filter(r=>!(r.playerId===p.id && r.coachUid===uid)),data]);
+  };
+  const addPlayer = async () => {
+    if(!newName.trim()) return;
+    const p={id:crypto.randomUUID(),name:newName.trim(),number:String(players.length+1)};
+    if(db && user) await setDoc(doc(db,"players",p.id),p); else setPlayers(old=>[...old,p]);
+    setNewName("");
+  };
+  const sorted = useMemo(()=>[...players].sort((a,b)=>numericTotal(players,records,b)-numericTotal(players,records,a)),[players,records]);
+  const currentUid=user?.uid ?? "demo";
+
+  if (firebaseConfigured && !user) return <main className="auth-wrap"><section className="auth-card">
+    <div className="brand-mark">IO</div><h1>IO KICKERS</h1><p>セレクション採点システム</p>
+    <label>メールアドレス<input value={email} onChange={e=>setEmail(e.target.value)} type="email" /></label>
+    <label>パスワード<input value={password} onChange={e=>setPassword(e.target.value)} type="password" /></label>
+    <button className="primary full" onClick={async()=>{try{if(!auth)return; if(authMode==="login") await signInWithEmailAndPassword(auth,email,password); else await createUserWithEmailAndPassword(auth,email,password);}catch(e){setNotice(e instanceof Error?e.message:"ログインに失敗しました");}}}>{authMode==="login"?"ログイン":"アカウント登録"}</button>
+    <button className="link" onClick={()=>setAuthMode(authMode==="login"?"register":"login")}>{authMode==="login"?"初めて利用する方：アカウント登録":"ログインに戻る"}</button>
+    {notice && <p className="error">{notice}</p>}
+  </section></main>;
+
+  return <div className="app-shell">
+    <header className="topbar"><div className="brand"><span className="brand-mark small">IO</span><div><b>IO KICKERS</b><small>SELECTION MANAGER</small></div></div>
+      <div className="user-area">{user ? <><span>{user.email}</span><button className="quiet" onClick={()=>auth&&signOut(auth)}>ログアウト</button></> : <span className="demo-label">デモ入力モード</span>}</div>
+    </header>
+    {!firebaseConfigured && <div className="setup-warning">Firebase未設定のため、現在はこの端末内だけのデモ動作です。Firebase設定後にコーチ間でデータ共有できます。</div>}
+    <main className="main">
+      <section className="page-heading"><div><div className="eyebrow">PLAYER ASSESSMENT</div><h1>セレクション採点</h1><p>測定値を入力すると順位・得点を自動計算します。</p></div><div className="count-card"><b>{players.length}</b><span>選手</span></div></section>
+      <nav className="tabs"><button className={tab==="input"?"active":""} onClick={()=>setTab("input")}>記録入力</button><button className={tab==="ranking"?"active":""} onClick={()=>setTab("ranking")}>総合ランキング</button><button className={tab==="players"?"active":""} onClick={()=>setTab("players")}>選手管理</button></nav>
+      {tab==="input" && <>
+        <section className="event-select"><h2>評価項目</h2><div className="event-grid">{eventOrder.map(e=><button key={e} className={selectedEvent===e?"event active":"event"} onClick={()=>setSelectedEvent(e)}><span>{eventNames[e]}</span><small>{e==="dribble"?"最大10点":e==="throwIn"?"最大6点":e==="juggling"?"最大5点":"順位評価"}</small></button>)}</div></section>
+        <section className="panel"><div className="panel-head"><div><h2>{eventNames[selectedEvent]}の記録</h2><p>入力した記録はログイン中のコーチの記録として保存されます。</p></div><span className="coach-chip">{user?.email ?? "デモコーチ"}</span></div>
+          <div className="player-list">{players.map(p=>{
+            const r=myRecord(p,selectedEvent); const rank=rankFor(players,records.filter(x=>x.coachUid===currentUid),selectedEvent,p.id);
+            return <article className="player-row" key={p.id}><div className="player-id"><span className="number">{p.number}</span><b>{p.name}</b></div>
+              <div className="record-fields">
+                {selectedEvent==="sprint50"||selectedEvent==="turn"||selectedEvent==="dribble" ? <label>{selectedEvent==="sprint50"?"タイム（秒）":"タイム（秒）"}<input type="number" min="0" step="0.01" placeholder="未入力" value={r?.value ?? ""} onChange={e=>updateRecord(p,selectedEvent,{value:e.target.value===""?undefined:Number(e.target.value)})}/></label>:null}
+                {selectedEvent==="shuttle" ? <label>回数<input type="number" min="0" step="1" placeholder="未入力" value={r?.value ?? ""} onChange={e=>updateRecord(p,selectedEvent,{value:e.target.value===""?undefined:Math.floor(Number(e.target.value))})}/></label>:null}
+                {selectedEvent==="juggling" ? <><label>1回目<input type="number" min="0" value={r?.attempt1 ?? ""} onChange={e=>updateRecord(p,selectedEvent,{attempt1:e.target.value===""?undefined:Number(e.target.value)})}/></label><label>2回目<input type="number" min="0" value={r?.attempt2 ?? ""} onChange={e=>updateRecord(p,selectedEvent,{attempt2:e.target.value===""?undefined:Number(e.target.value)})}/></label></>:null}
+                {selectedEvent==="throwIn" ? <div className="throw-grid">{[0,1,2].map(i=><div className="throw-attempt" key={i}><b>{i+1}回目</b><label>宣言<select value={r?.throws?.[i]?.declared ?? "far"} onChange={e=>{const arr=[0,1,2].map(j=>r?.throws?.[j]??{declared:"far" as Cone,result:"miss" as ThrowResult});arr[i]={...arr[i],declared:e.target.value as Cone};updateRecord(p,selectedEvent,{throws:arr});}}>{Object.entries(coneLabels).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label><label>結果<select value={r?.throws?.[i]?.result ?? "miss"} onChange={e=>{const arr=[0,1,2].map(j=>r?.throws?.[j]??{declared:"far" as Cone,result:"miss" as ThrowResult});arr[i]={...arr[i],result:e.target.value as ThrowResult};updateRecord(p,selectedEvent,{throws:arr});}}>{Object.entries(resultLabels).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label></div>)}</div>:null}
+                {selectedEvent==="dribble" ? <label>技術評価<select value={r?.technical ?? ""} onChange={e=>updateRecord(p,selectedEvent,{technical:e.target.value===""?undefined:Number(e.target.value)})}><option value="">未評価</option><option value="5">5点：非常に良い</option><option value="4">4点：良い</option><option value="3">3点：普通</option><option value="2">2点：やや不足</option><option value="1">1点：不足</option></select></label>:null}
+                <div className="score-cell"><small>順位 / 得点</small><b>{rank ? `${rank}位 / ${rankPoints(rank)}点` : selectedEvent==="throwIn"?`${r ? eventScore(players,records,p,selectedEvent) : 0}点` : selectedEvent==="juggling"?`${r ? eventScore(players,records,p,selectedEvent) : 0}点`:"—"}</b>{selectedEvent==="dribble"&&<small>技術点 {r?.technical ?? 0}点</small>}</div>
+              </div>
+              <RatingEditor player={p} rating={ratings.find(x=>x.playerId===p.id&&x.coachUid===currentUid)} onChange={updateRating}/>
+            </article>;
+          })}</div>
+        </section>
+      </>}
+      {tab==="ranking" && <section className="panel"><div className="panel-head"><div><h2>総合ランキング</h2><p>数値評価36点満点。試合評価は別枠で表示します。</p></div></div><div className="table-wrap"><table><thead><tr><th>順位</th><th>選手</th>{eventOrder.map(e=><th key={e}>{eventNames[e]}</th>)}<th>数値評価</th><th>試合評価</th></tr></thead><tbody>{sorted.map((p,i)=>{const rating=ratings.find(x=>x.playerId===p.id&&x.coachUid===currentUid);const total=numericTotal(players,records.filter(r=>r.coachUid===currentUid),p);return <tr key={p.id}><td>{i+1}</td><td><b>{p.name}</b></td>{eventOrder.map(e=><td key={e}>{eventScore(players,records.filter(r=>r.coachUid===currentUid),p,e)}</td>)}<td><b>{total}/36</b></td><td>{rating?.game||"—"}（{gamePoints(rating?.game)}）</td></tr>})}</tbody></table></div></section>}
+      {tab==="players" && <section className="panel"><div className="panel-head"><div><h2>選手管理</h2><p>選手名を登録・編集できます。</p></div></div><div className="add-player"><input value={newName} onChange={e=>setNewName(e.target.value)} placeholder="選手名を入力"/><button className="primary" onClick={addPlayer}>選手を追加</button></div>{players.map(p=><div className="manage-row" key={p.id}><span className="number">{p.number}</span><input value={p.name} onChange={e=>{const next=players.map(x=>x.id===p.id?{...x,name:e.target.value}:x);setPlayers(next);if(db&&user)setDoc(doc(db,"players",p.id),{...p,name:e.target.value},{merge:true});}}/></div>)}</section>}
+      <footer>IO KICKERS SELECTION MANAGER <span>評価データはコーチごとに管理</span></footer>
+    </main>
+  </div>;
+}
+
+function RatingEditor({player,rating,onChange}:{player:Player;rating?:CoachRating;onChange:(p:Player,patch:Partial<CoachRating>)=>Promise<void>}) {
+  return <div className="rating-box"><label>試合評価<select value={rating?.game??""} onChange={e=>onChange(player,{game:e.target.value as CoachRating["game"]})}><option value="">未評価</option><option value="A">A（5点）</option><option value="B">B（3点）</option><option value="C">C（1点）</option></select></label><label className="comment">コーチコメント<textarea rows={2} placeholder="選手の特徴・課題など" value={rating?.comment??""} onChange={e=>onChange(player,{comment:e.target.value})}/></label></div>;
+}
