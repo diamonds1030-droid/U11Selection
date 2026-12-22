@@ -136,8 +136,29 @@ function NumberField({
     if(db && user) await setDoc(doc(db,"players",p.id),p); else setPlayers(old=>[...old,p]);
     setNewName("");
   };
-  const sorted = useMemo(()=>[...players].sort((a,b)=>numericTotal(players,records,b)-numericTotal(players,records,a)),[players,records]);
-  const currentUid=user?.uid ?? "demo";
+
+  const currentUid = user?.uid ?? "demo";
+
+  // 試合評価（全コーチ合計：A=5, B=3, C=1。6人評価なら最大30点）
+  const gameTotalFor = (p: Player) =>
+    ratings
+      .filter((r) => r.playerId === p.id)
+      .reduce((sum, r) => sum + gamePoints(r.game), 0);
+
+  // 評価したコーチ人数（表示用）
+  const gameCountFor = (p: Player) =>
+    ratings.filter((r) => r.playerId === p.id && r.game).length;
+
+  // 総合点（数値6項目［自分の記録］＋ 試合評価［全コーチ合計］）
+  const coachTotal = (p: Player) => {
+    const myRecords = records.filter((r) => r.coachUid === currentUid);
+    return numericTotal(players, myRecords, p) + gameTotalFor(p);
+  };
+
+  const sorted = useMemo(
+    () => [...players].sort((a, b) => coachTotal(b) - coachTotal(a)),
+    [players, records, ratings, currentUid]
+  );
 
   if (firebaseConfigured && !user) return <main className="auth-wrap"><section className="auth-card">
     <div className="brand-mark">IO</div><h1>IO KICKERS</h1><p>セレクション採点システム</p>
@@ -157,7 +178,7 @@ function NumberField({
       <section className="page-heading"><div><div className="eyebrow">PLAYER ASSESSMENT</div><h1>セレクション採点</h1><p>測定値を入力すると順位・得点を自動計算します。</p></div><div className="count-card"><b>{players.length}</b><span>選手</span></div></section>
       <nav className="tabs"><button className={tab==="input"?"active":""} onClick={()=>setTab("input")}>記録入力</button><button className={tab==="ranking"?"active":""} onClick={()=>setTab("ranking")}>総合ランキング</button><button className={tab==="players"?"active":""} onClick={()=>setTab("players")}>選手管理</button></nav>
       {tab==="input" && <>
-        <section className="event-select"><h2>評価項目</h2><div className="event-grid">{eventOrder.map(e=><button key={e} className={selectedEvent===e?"event active":"event"} onClick={()=>setSelectedEvent(e)}><span>{eventNames[e]}</span><small>{e==="dribble"?"最大10点":e==="throwIn"?"最大6点":e==="juggling"?"最大5点":"順位評価"}</small></button>)}</div></section>
+        <section className="event-select"><h2>評価項目</h2><div className="event-grid">{eventOrder.map(e=><button key={e} className={selectedEvent===e?"event active":"event"} onClick={()=>setSelectedEvent(e)}><span>{eventNames[e]}</span><small>{e==="game"?"1人最大5点(合算)":e==="dribble"?"最大10点":e==="throwIn"?"最大6点":e==="juggling"?"最大5点":"順位評価"}</small></button>)}</div></section>
         <section className="panel"><div className="panel-head"><div><h2>{eventNames[selectedEvent]}の記録</h2><p>入力した記録はログイン中のコーチの記録として保存されます。</p></div><span className="coach-chip">{user?.email ?? "デモコーチ"}</span></div>
           <div className="player-list">{players.map(p=>{
             const r=myRecord(p,selectedEvent); const rank=rankFor(players,records.filter(x=>x.coachUid===currentUid),selectedEvent,p.id);
@@ -175,8 +196,52 @@ function NumberField({
           })}</div>
         </section>
       </>}
-      {tab==="ranking" && <section className="panel"><div className="panel-head"><div><h2>総合ランキング</h2><p>数値評価36点満点。試合評価は別枠で表示します。</p></div></div><div className="table-wrap"><table><thead><tr><th>順位</th><th>選手</th>{eventOrder.map(e=><th key={e}>{eventNames[e]}</th>)}<th>数値評価</th><th>試合評価</th></tr></thead><tbody>{sorted.map((p,i)=>{const rating=ratings.find(x=>x.playerId===p.id&&x.coachUid===currentUid);const total=numericTotal(players,records.filter(r=>r.coachUid===currentUid),p);return <tr key={p.id}><td>{i+1}</td><td><b>{p.name}</b></td>{eventOrder.map(e=><td key={e}>{eventScore(players,records.filter(r=>r.coachUid===currentUid),p,e)}</td>)}<td><b>{total}/36</b></td><td>{rating?.game||"—"}（{gamePoints(rating?.game)}）</td></tr>})}</tbody></table></div></section>}
-      {tab==="players" && <section className="panel"><div className="panel-head"><div><h2>選手管理</h2><p>選手名を登録・編集できます。</p></div></div><div className="add-player"><input value={newName} onChange={e=>setNewName(e.target.value)} placeholder="選手名を入力"/><button className="primary" onClick={addPlayer}>選手を追加</button></div>{players.map(p=><div className="manage-row" key={p.id}><span className="number">{p.number}</span><input value={p.name} onChange={e=>{const next=players.map(x=>x.id===p.id?{...x,name:e.target.value}:x);setPlayers(next);if(db&&user)setDoc(doc(db,"players",p.id),{...p,name:e.target.value},{merge:true});}}/></div>)}</section>}
+     // {tab==="ranking" && <section className="panel"><div className="panel-head"><div><h2>総合ランキング</h2><p>数値評価36点満点。試合評価は別枠で表示します。</p></div></div><div className="table-wrap"><table><thead><tr><th>順位</th><th>選手</th>{eventOrder.map(e=><th key={e}>{eventNames[e]}</th>)}<th>数値評価</th><th>試合評価</th></tr></thead><tbody>{sorted.map((p,i)=>{const rating=ratings.find(x=>x.playerId===p.id&&x.coachUid===currentUid);const total=numericTotal(players,records.filter(r=>r.coachUid===currentUid),p);return <tr key={p.id}><td>{i+1}</td><td><b>{p.name}</b></td>{eventOrder.map(e=><td key={e}>{eventScore(players,records.filter(r=>r.coachUid===currentUid),p,e)}</td>)}<td><b>{total}/36</b></td><td>{rating?.game||"—"}（{gamePoints(rating?.game)}）</td></tr>})}</tbody></table></div></section>}
+       {tab === "ranking" && (
+  <section className="panel">
+    <div className="panel-head">
+      <div>
+        <h2>総合ランキング</h2>
+        <p>数値6項目（最大36点）＋試合評価の全コーチ合計（例：6人で最大30点）の順です。</p>
+      </div>
+    </div>
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>順位</th>
+            <th>選手</th>
+            {numericEventOrder.map((e) => (
+              <th key={e}>{eventNames[e]}</th>
+            ))}
+            <th>試合評価</th>
+            <th>合計</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((p, i) => {
+            const myRecords = records.filter((r) => r.coachUid === currentUid);
+            const gTotal = gameTotalFor(p);
+            const gCount = gameCountFor(p);
+            const total = numericTotal(players, myRecords, p) + gTotal;
+            return (
+              <tr key={p.id}>
+                <td>{i + 1}</td>
+                <td><b>{p.name}</b></td>
+                {numericEventOrder.map((e) => (
+                  <td key={e}>{eventScore(players, myRecords, p, e)}</td>
+                ))}
+                <td>{gTotal}点（{gCount}人）</td>
+                <td><b>{total}点</b></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  </section>
+)}
+       {tab==="players" && <section className="panel"><div className="panel-head"><div><h2>選手管理</h2><p>選手名を登録・編集できます。</p></div></div><div className="add-player"><input value={newName} onChange={e=>setNewName(e.target.value)} placeholder="選手名を入力"/><button className="primary" onClick={addPlayer}>選手を追加</button></div>{players.map(p=><div className="manage-row" key={p.id}><span className="number">{p.number}</span><input value={p.name} onChange={e=>{const next=players.map(x=>x.id===p.id?{...x,name:e.target.value}:x);setPlayers(next);if(db&&user)setDoc(doc(db,"players",p.id),{...p,name:e.target.value},{merge:true});}}/></div>)}</section>}
       <footer>IO KICKERS SELECTION MANAGER <span>評価データはコーチごとに管理</span></footer>
     </main>
   </div>;
