@@ -6,7 +6,9 @@ import { eventNames, eventScore, gamePoints, numericTotal, rankFor, rankPoints }
 import type { EventKey, Measurement, Player, Cone, ThrowResult, CoachRating } from "./types";
 
 const initialPlayers: Player[] = Array.from({length:21}, (_,i)=>({id:`demo-${i+1}`,name:`選手${String(i+1).padStart(2,"0")}`,number:String(i+1)}));
-const eventOrder: EventKey[] = ["sprint50","shuttle","turn","juggling","throwIn","dribble","game"];
+//const eventOrder: EventKey[] = ["sprint50","shuttle","turn","juggling","throwIn","dribble","game"];
+const numericEventOrder: EventKey[] = ["sprint50", "shuttle", "turn", "juggling", "throwIn", "dribble"];
+const eventOrder: EventKey[] = [...numericEventOrder, "game"];
 const coneLabels: Record<Cone,string> = {far:"遠",middle:"中",near:"近"};
 const resultLabels: Record<ThrowResult,string> = {...coneLabels,miss:"命中なし",foul:"ファールスロー"};
 
