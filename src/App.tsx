@@ -80,6 +80,48 @@ export default function App() {
     setRecords((old) => [...old.filter((r) => !(r.playerId === p.id && r.event === e && r.coachUid === uid)), data]);
   }
 };
+
+function NumberField({
+  value,
+  step = "0.01",
+  placeholder = "未入力",
+  onCommit,
+}: {
+  value: number | undefined;
+  step?: string;
+  placeholder?: string;
+  onCommit: (next: number | undefined) => void;
+}) {
+  const [text, setText] = useState(value === undefined ? "" : String(value));
+
+  useEffect(() => {
+    setText(value === undefined ? "" : String(value));
+  }, [value]);
+
+  return (
+    <input
+      type="number"
+      inputMode={step === "1" ? "numeric" : "decimal"}
+      min="0"
+      step={step}
+      placeholder={placeholder}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        const trimmed = text.trim();
+        if (trimmed === "") {
+          onCommit(undefined);
+          return;
+        }
+        const num = Number(trimmed);
+        if (!Number.isNaN(num)) {
+          onCommit(step === "1" ? Math.floor(num) : num);
+        }
+      }}
+    />
+  );
+}
+
   const updateRating = async (p:Player, patch:Partial<CoachRating>) => {
     const uid=user?.uid ?? "demo";
     const data={...ratings.find(r=>r.playerId===p.id && r.coachUid===uid),...patch,playerId:p.id,coachUid:uid,comment:patch.comment ?? ratings.find(r=>r.playerId===p.id && r.coachUid===uid)?.comment ?? "",updatedAt:Date.now()};
