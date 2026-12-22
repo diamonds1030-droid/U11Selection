@@ -248,6 +248,50 @@ function NumberField({
   </div>;
 }
 
-function RatingEditor({player,rating,onChange}:{player:Player;rating?:CoachRating;onChange:(p:Player,patch:Partial<CoachRating>)=>Promise<void>}) {
-  return <div className="rating-box"><label>試合評価<select value={rating?.game??""} onChange={e=>onChange(player,{game:e.target.value as CoachRating["game"]})}><option value="">未評価</option><option value="A">A（5点）</option><option value="B">B（3点）</option><option value="C">C（1点）</option></select></label><label className="comment">コーチコメント<textarea rows={2} placeholder="選手の特徴・課題など" value={rating?.comment??""} onChange={e=>onChange(player,{comment:e.target.value})}/></label></div>;
+function RatingEditor({
+  player,
+  rating,
+  onChange,
+}: {
+  player: Player;
+  rating?: CoachRating;
+  onChange: (p: Player, patch: Partial<CoachRating>) => Promise<void>;
+}) {
+  const [comment, setComment] = useState(rating?.comment ?? "");
+
+  // 他端末の更新や選手切り替え時だけローカル表示を同期
+  useEffect(() => {
+    setComment(rating?.comment ?? "");
+  }, [player.id, rating?.comment]);
+
+  return (
+    <div className="rating-box">
+      <label>
+        試合評価
+        <select
+          value={rating?.game ?? ""}
+          onChange={(e) => onChange(player, { game: e.target.value as CoachRating["game"] })}
+        >
+          <option value="">未評価</option>
+          <option value="A">A（5点）</option>
+          <option value="B">B（3点）</option>
+          <option value="C">C（1点）</option>
+        </select>
+      </label>
+      <label className="comment">
+        コーチコメント
+        <textarea
+          rows={2}
+          placeholder="選手の特徴・課題など"
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          onBlur={() => {
+            if (comment !== (rating?.comment ?? "")) {
+              onChange(player, { comment });
+            }
+          }}
+        />
+      </label>
+    </div>
+  );
 }
