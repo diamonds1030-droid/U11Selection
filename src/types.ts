@@ -1,4 +1,4 @@
-export type EventKey = "sprint50" | "shuttle" | "turn" | "juggling" | "throwIn" | "dribble";
+export type EventKey = "sprint50" | "shuttle" | "turn" | "juggling" | "throwIn" | "dribble" | "game";
 export type Cone = "far" | "middle" | "near";
 export type ThrowResult = Cone | "miss" | "foul";
 export type Player = { id: string; name: string; number: string };
