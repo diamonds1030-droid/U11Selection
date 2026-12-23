@@ -188,9 +188,49 @@ function NumberField({
             const r=myRecord(p,selectedEvent); const rank=rankFor(players,records.filter(x=>x.coachUid===currentUid),selectedEvent,p.id);
             return <article className="player-row" key={p.id}><div className="player-id"><span className="number">{p.number}</span><b>{p.name}</b></div>
               <div className="record-fields">
-                {selectedEvent==="sprint50"||selectedEvent==="turn"||selectedEvent==="dribble" ? <label>{selectedEvent==="sprint50"?"タイム（秒）":"タイム（秒）"}<input type="number" min="0" step="0.01" placeholder="未入力" value={r?.value ?? ""} onChange={e=>updateRecord(p,selectedEvent,{value:e.target.value===""?undefined:Number(e.target.value)})}/></label>:null}
-                {selectedEvent==="shuttle" ? <label>回数<input type="number" min="0" step="1" placeholder="未入力" value={r?.value ?? ""} onChange={e=>updateRecord(p,selectedEvent,{value:e.target.value===""?undefined:Math.floor(Number(e.target.value))})}/></label>:null}
-                {selectedEvent==="juggling" ? <><label>1回目<input type="number" min="0" value={r?.attempt1 ?? ""} onChange={e=>updateRecord(p,selectedEvent,{attempt1:e.target.value===""?undefined:Number(e.target.value)})}/></label><label>2回目<input type="number" min="0" value={r?.attempt2 ?? ""} onChange={e=>updateRecord(p,selectedEvent,{attempt2:e.target.value===""?undefined:Number(e.target.value)})}/></label></>:null}
+                {(selectedEvent === "sprint50" || selectedEvent === "turn" || selectedEvent === "dribble") && (
+  <label>
+    タイム（秒）
+    <NumberInput
+      step="0.01"
+      value={r?.value}
+      onCommit={(val) => updateRecord(p, selectedEvent, { value: val })}
+    />
+  </label>
+)}
+{selectedEvent === "shuttle" && (
+  <label>
+    回数
+    <NumberInput
+      step="1"
+      value={r?.value}
+      onCommit={(val) => updateRecord(p, selectedEvent, { value: val })}
+    />
+  </label>
+)}
+{selectedEvent === "juggling" && (
+  <>
+    <label>
+      1回目
+      <NumberInput
+        step="1"
+        value={r?.attempt1}
+        onCommit={(val) => updateRecord(p, selectedEvent, { attempt1: val })}
+      />
+    </label>
+    <label>
+      2回目
+      <NumberInput
+        step="1"
+        value={r?.attempt2}
+        onCommit={(val) => updateRecord(p, selectedEvent, { attempt2: val })}
+      />
+    </label>
+  </>
+)}
+               // {selectedEvent==="sprint50"||selectedEvent==="turn"||selectedEvent==="dribble" ? <label>{selectedEvent==="sprint50"?"タイム（秒）":"タイム（秒）"}<input type="number" min="0" step="0.01" placeholder="未入力" value={r?.value ?? ""} onChange={e=>updateRecord(p,selectedEvent,{value:e.target.value===""?undefined:Number(e.target.value)})}/></label>:null}
+               // {selectedEvent==="shuttle" ? <label>回数<input type="number" min="0" step="1" placeholder="未入力" value={r?.value ?? ""} onChange={e=>updateRecord(p,selectedEvent,{value:e.target.value===""?undefined:Math.floor(Number(e.target.value))})}/></label>:null}
+             //   {selectedEvent==="juggling" ? <><label>1回目<input type="number" min="0" value={r?.attempt1 ?? ""} onChange={e=>updateRecord(p,selectedEvent,{attempt1:e.target.value===""?undefined:Number(e.target.value)})}/></label><label>2回目<input type="number" min="0" value={r?.attempt2 ?? ""} onChange={e=>updateRecord(p,selectedEvent,{attempt2:e.target.value===""?undefined:Number(e.target.value)})}/></label></>:null}
                 {selectedEvent==="throwIn" ? <div className="throw-grid">{[0,1,2].map(i=><div className="throw-attempt" key={i}><b>{i+1}回目</b><label>宣言<select value={r?.throws?.[i]?.declared ?? "far"} onChange={e=>{const arr=[0,1,2].map(j=>r?.throws?.[j]??{declared:"far" as Cone,result:"miss" as ThrowResult});arr[i]={...arr[i],declared:e.target.value as Cone};updateRecord(p,selectedEvent,{throws:arr});}}>{Object.entries(coneLabels).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label><label>結果<select value={r?.throws?.[i]?.result ?? "miss"} onChange={e=>{const arr=[0,1,2].map(j=>r?.throws?.[j]??{declared:"far" as Cone,result:"miss" as ThrowResult});arr[i]={...arr[i],result:e.target.value as ThrowResult};updateRecord(p,selectedEvent,{throws:arr});}}>{Object.entries(resultLabels).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label></div>)}</div>:null}
                 {selectedEvent==="dribble" ? <label>技術評価<select value={r?.technical ?? ""} onChange={e=>updateRecord(p,selectedEvent,{technical:e.target.value===""?undefined:Number(e.target.value)})}><option value="">未評価</option><option value="5">5点：非常に良い</option><option value="4">4点：良い</option><option value="3">3点：普通</option><option value="2">2点：やや不足</option><option value="1">1点：不足</option></select></label>:null}
                 {selectedEvent === "game" ? (<RatingEditor player={p} rating={ratings.find((x) => x.playerId === p.id && x.coachUid === currentUid)} onChange={updateRating}/>) : (<div className="record-fields">{/* 既存の sprint50 / turn / dribble / shuttle / juggling / throwIn の入力欄と score-cell */}</div>)}
