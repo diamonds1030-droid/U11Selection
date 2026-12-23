@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, type User } from "firebase/auth";
-import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc } from "firebase/firestore";
+//import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc } from "firebase/firestore";
+import { collection, deleteField, doc, onSnapshot, setDoc } from "firebase/firestore";
 import { auth, db, firebaseConfigured } from "./firebase";
 import { eventNames, eventScore, gamePoints, numericTotal, rankFor, rankPoints } from "./scoring";
 import type { EventKey, Measurement, Player, Cone, ThrowResult, CoachRating } from "./types";
@@ -42,10 +43,10 @@ export default function App() {
 
   const myRecord = (p:Player,e:EventKey) => records.find(r=>r.playerId===p.id && r.event===e && r.coachUid===(user?.uid ?? "demo"));
   
-  const updateRecord = async (p: Player, e: EventKey, patch: Partial<Measurement>) => {
+const updateRecord = async (p: Player, e: EventKey, patch: Partial<Measurement>) => {
   const uid = user?.uid ?? "demo";
   const existing = myRecord(p, e);
-  const data = {
+  const nextLocal: Measurement = {
     ...existing,
     ...patch,
     playerId: p.id,
@@ -53,6 +54,11 @@ export default function App() {
     coachUid: uid,
     updatedAt: Date.now(),
   };
+
+  if ("value" in patch && patch.value === undefined) delete nextLocal.value;
+  if ("attempt1" in patch && patch.attempt1 === undefined) delete nextLocal.attempt1;
+  if ("attempt2" in patch && patch.attempt2 === undefined) delete nextLocal.attempt2;
+  if ("technical" in patch && patch.technical === undefined) delete nextLocal.technical;
 
   if (db && user) {
     const id = `${p.id}_${e}_${uid}`;
@@ -69,17 +75,15 @@ export default function App() {
     if ("technical" in patch && patch.technical === undefined) firestorePatch.technical = deleteField();
 
     await setDoc(doc(db, "measurements", id), firestorePatch, { merge: true });
-    setRecords((old) => {
-      const base = old.filter((r) => !(r.playerId === p.id && r.event === e && r.coachUid === uid));
-      const next = { ...data };
-      if (next.value === undefined) delete next.value;
-      if (next.attempt1 === undefined) delete next.attempt1;
-      if (next.attempt2 === undefined) delete next.attempt2;
-      if (next.technical === undefined) delete next.technical;
-      return [...base, next];
-    });
+    setRecords((old) => [
+      ...old.filter((r) => !(r.playerId === p.id && r.event === e && r.coachUid === uid)),
+      nextLocal,
+    ]);
   } else {
-    setRecords((old) => [...old.filter((r) => !(r.playerId === p.id && r.event === e && r.coachUid === uid)), data]);
+    setRecords((old) => [
+      ...old.filter((r) => !(r.playerId === p.id && r.event === e && r.coachUid === uid)),
+      nextLocal,
+    ]);
   }
 };
 
@@ -293,5 +297,46 @@ function RatingEditor({
         />
       </label>
     </div>
+  );
+}
+
+function NumberInput({
+  value,
+  step = "0.01",
+  placeholder = "未入力",
+  onCommit,
+}: {
+  value: number | undefined;
+  step?: string;
+  placeholder?: string;
+  onCommit: (next: number | undefined) => void;
+}) {
+  const [text, setText] = useState(value === undefined ? "" : String(value));
+
+  useEffect(() => {
+    setText(value === undefined ? "" : String(value));
+  }, [value]);
+
+  return (
+    <input
+      type="number"
+      inputMode={step === "1" ? "numeric" : "decimal"}
+      min="0"
+      step={step}
+      placeholder={placeholder}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        const trimmed = text.trim();
+        if (trimmed === "") {
+          onCommit(undefined);
+          return;
+        }
+        const num = Number(trimmed);
+        if (!Number.isNaN(num)) {
+          onCommit(step === "1" ? Math.floor(num) : num);
+        }
+      }}
+    />
   );
 }
