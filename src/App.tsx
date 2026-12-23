@@ -23,6 +23,12 @@ export default function App() {
   const [tab,setTab] = useState<"input"|"ranking"|"players">("input");
   const [notice,setNotice] = useState("");
   const [newName,setNewName] = useState("");
+const ADMIN_UIDS: string[] = [
+  "V7CoIYtjlKMlYRYgqC0VRe5U8D72"
+];
+const ADMIN_EMAILS: string[] = [
+  "hyodo@iokickers.local"
+];
 
   useEffect(()=> {
     if (!auth) return;
@@ -133,11 +139,22 @@ function NumberField({
 }
 
   const updateRating = async (p:Player, patch:Partial<CoachRating>) => {
-    const uid=user?.uid ?? "demo";
-    const data={...ratings.find(r=>r.playerId===p.id && r.coachUid===uid),...patch,playerId:p.id,coachUid:uid,comment:patch.comment ?? ratings.find(r=>r.playerId===p.id && r.coachUid===uid)?.comment ?? "",updatedAt:Date.now()};
-    if(db && user) await setDoc(doc(db,"coachRatings",`${p.id}_${uid}`),data,{merge:true});
-    else setRatings(old=>[...old.filter(r=>!(r.playerId===p.id && r.coachUid===uid)),data]);
+    const uid = user?.uid ?? "demo";
+    const existing = ratings.find(r => r.playerId === p.id && r.coachUid === uid);
+    const data = {
+      ...existing,
+      ...patch,
+      playerId: p.id,
+      coachUid: uid,
+      coachEmail: user?.email ?? existing?.coachEmail ?? "",
+      coachName: user?.displayName ?? user?.email ?? existing?.coachName ?? "コーチ",
+      comment: patch.comment ?? existing?.comment ?? "",
+      updatedAt: Date.now(),
+    };
+    if (db && user) await setDoc(doc(db, "coachRatings", `${p.id}_${uid}`), data, { merge: true });
+    else setRatings(old => [...old.filter(r => !(r.playerId === p.id && r.coachUid === uid)), data]);
   };
+
   const addPlayer = async () => {
     if(!newName.trim()) return;
     const p={id:crypto.randomUUID(),name:newName.trim(),number:String(players.length+1)};
@@ -146,6 +163,11 @@ function NumberField({
   };
 
   const currentUid = user?.uid ?? "demo";
+
+const isAdmin =
+  !!user &&
+  (ADMIN_UIDS.includes(user.uid) ||
+    ADMIN_EMAILS.includes((user.email ?? "").toLowerCase()));
 
   // ▼ ここに入れる（gameTotalFor / gameCountFor / sharedTotal / sorted）
   const gameTotalFor = (p: Player) =>
@@ -326,6 +348,7 @@ function NumberField({
           })}</div>
         </section>
       </>}
+
        {tab === "ranking" && (
   <section className="panel">
     <div className="panel-head">
@@ -367,6 +390,33 @@ function NumberField({
 </tbody>
       </table>
     </div>
+
+    {/* ▼ ここに入れる（管理者のみ全コーチコメントを表示） */}
+    {isAdmin && (
+      <div className="admin-comments">
+        <h3>全コーチコメント（管理者のみ）</h3>
+        {sorted.map((p) => {
+          const playerComments = ratings.filter(
+            (r) => r.playerId === p.id && r.comment?.trim()
+          );
+          if (playerComments.length === 0) return null;
+          return (
+            <div key={p.id} className="admin-player-comments">
+              <b>{p.name}</b>
+              {playerComments.map((r) => (
+                <div key={`${r.playerId}_${r.coachUid}`}>
+                  <small>
+                    {r.coachName || r.coachEmail || r.coachUid}（{r.game || "未評価"}）
+                  </small>
+                  <p>{r.comment}</p>
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    )}
+
   </section>
 )}
        {tab==="players" && <section className="panel"><div className="panel-head"><div><h2>選手管理</h2><p>選手名を登録・編集できます。</p></div></div><div className="add-player"><input value={newName} onChange={e=>setNewName(e.target.value)} placeholder="選手名を入力"/><button className="primary" onClick={addPlayer}>選手を追加</button></div>{players.map(p=><div className="manage-row" key={p.id}><span className="number">{p.number}</span><input value={p.name} onChange={e=>{const next=players.map(x=>x.id===p.id?{...x,name:e.target.value}:x);setPlayers(next);if(db&&user)setDoc(doc(db,"players",p.id),{...p,name:e.target.value},{merge:true});}}/></div>)}</section>}
