@@ -319,6 +319,7 @@ function NumberField({
     </div>
   </div>
 )}
+  </div>
             </article>;
           })}</div>
         </section>
