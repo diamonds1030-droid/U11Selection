@@ -7,4 +7,13 @@ export type Measurement = {
   value?: number; attempt1?: number; attempt2?: number; technical?: number;
   throws?: { declared: Cone; result: ThrowResult }[];
 };
-export type CoachRating = { playerId: string; coachUid: string; game?: "A" | "B" | "C" | ""; comment: string; updatedAt: number };
+export type CoachRating = {
+  playerId: string;
+  coachUid: string;
+  game?: "A" | "B" | "C" | "";
+  comment?: string;
+  coachEmail?: string; // ← ここに追加
+  coachName?: string;  // ← ここに追加
+  updatedAt?: number;
+};
+//export type CoachRating = { playerId: string; coachUid: string; game?: "A" | "B" | "C" | ""; comment: string; updatedAt: number };
