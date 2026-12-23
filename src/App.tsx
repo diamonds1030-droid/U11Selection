@@ -186,7 +186,7 @@ function NumberField({
         <section className="event-select"><h2>評価項目</h2><div className="event-grid">{eventOrder.map(e=><button key={e} className={selectedEvent===e?"event active":"event"} onClick={()=>setSelectedEvent(e)}><span>{eventNames[e]}</span><small>{e==="game"?"1人最大5点(合算)":e==="dribble"?"最大10点":e==="throwIn"?"最大6点":e==="juggling"?"最大5点":"順位評価"}</small></button>)}</div></section>
         <section className="panel"><div className="panel-head"><div><h2>{eventNames[selectedEvent]}の記録</h2><p>入力した記録はログイン中のコーチの記録として保存されます。</p></div><span className="coach-chip">{user?.email ?? "デモコーチ"}</span></div>
           <div className="player-list">{players.map(p=>{
-            const r=myRecord(p,selectedEvent); const rank=rankFor(players,records.filter(x=>x.coachUid===currentUid),selectedEvent,p.id);
+            const r=sharedRecord(p,selectedEvent); const rank=rankFor(players,records,selectedEvent,p.id);
             return <article className="player-row" key={p.id}><div className="player-id"><span className="number">{p.number}</span><b>{p.name}</b></div>
               <div className="record-fields">
 {selectedEvent === "game" ? (
@@ -326,7 +326,6 @@ function NumberField({
           })}</div>
         </section>
       </>}
-     // {tab==="ranking" && <section className="panel"><div className="panel-head"><div><h2>総合ランキング</h2><p>数値評価36点満点。試合評価は別枠で表示します。</p></div></div><div className="table-wrap"><table><thead><tr><th>順位</th><th>選手</th>{eventOrder.map(e=><th key={e}>{eventNames[e]}</th>)}<th>数値評価</th><th>試合評価</th></tr></thead><tbody>{sorted.map((p,i)=>{const rating=ratings.find(x=>x.playerId===p.id&&x.coachUid===currentUid);const total=numericTotal(players,records.filter(r=>r.coachUid===currentUid),p);return <tr key={p.id}><td>{i+1}</td><td><b>{p.name}</b></td>{eventOrder.map(e=><td key={e}>{eventScore(players,records.filter(r=>r.coachUid===currentUid),p,e)}</td>)}<td><b>{total}/36</b></td><td>{rating?.game||"—"}（{gamePoints(rating?.game)}）</td></tr>})}</tbody></table></div></section>}
        {tab === "ranking" && (
   <section className="panel">
     <div className="panel-head">
@@ -348,25 +347,24 @@ function NumberField({
             <th>合計</th>
           </tr>
         </thead>
-        <tbody>
-          {sorted.map((p, i) => {
-            const myRecords = records.filter((r) => r.coachUid === currentUid);
-            const gTotal = gameTotalFor(p);
-            const gCount = gameCountFor(p);
-            const total = numericTotal(players, myRecords, p) + gTotal;
-            return (
-              <tr key={p.id}>
-                <td>{i + 1}</td>
-                <td><b>{p.name}</b></td>
-                {numericEventOrder.map((e) => (
-                  <td key={e}>{eventScore(players, myRecords, p, e)}</td>
-                ))}
-                <td>{gTotal}点（{gCount}人）</td>
-                <td><b>{total}点</b></td>
-              </tr>
-            );
-          })}
-        </tbody>
+<tbody>
+  {sorted.map((p, i) => {
+    const gTotal = gameTotalFor(p);
+    const gCount = gameCountFor(p);
+    const total = numericTotal(players, records, p) + gTotal;
+    return (
+      <tr key={p.id}>
+        <td>{i + 1}</td>
+        <td><b>{p.name}</b></td>
+        {numericEventOrder.map((e) => (
+          <td key={e}>{eventScore(players, records, p, e)}</td>
+        ))}
+        <td>{gTotal}点（{gCount}人）</td>
+        <td><b>{total}点</b></td>
+      </tr>
+    );
+  })}
+</tbody>
       </table>
     </div>
   </section>
