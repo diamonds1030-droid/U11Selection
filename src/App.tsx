@@ -42,15 +42,20 @@ export default function App() {
 
   const myRecord = (p:Player,e:EventKey) => records.find(r=>r.playerId===p.id && r.event===e && r.coachUid===(user?.uid ?? "demo"));
   
+// 測定6項目：全コーチ共有で1件取得
+const sharedRecord = (p: Player, e: EventKey) =>
+  records.find((r) => r.playerId === p.id && r.event === e);
+
+// 測定6項目：全コーチ共有で保存（誰が更新したかは lastUpdatedBy 等で残すなら任意）
 const updateRecord = async (p: Player, e: EventKey, patch: Partial<Measurement>) => {
   const uid = user?.uid ?? "demo";
-  const existing = myRecord(p, e);
+  const existing = sharedRecord(p, e);
   const nextLocal: Measurement = {
     ...existing,
     ...patch,
     playerId: p.id,
     event: e,
-    coachUid: uid,
+    coachUid: uid, // 最終更新者として保持
     updatedAt: Date.now(),
   };
 
@@ -60,7 +65,7 @@ const updateRecord = async (p: Player, e: EventKey, patch: Partial<Measurement>)
   if ("technical" in patch && patch.technical === undefined) delete nextLocal.technical;
 
   if (db && user) {
-    const id = `${p.id}_${e}_${uid}`;
+    const id = `${p.id}_${e}`; // ← uid を外して共有化
     const firestorePatch: Record<string, unknown> = {
       ...patch,
       playerId: p.id,
@@ -75,12 +80,12 @@ const updateRecord = async (p: Player, e: EventKey, patch: Partial<Measurement>)
 
     await setDoc(doc(db, "measurements", id), firestorePatch, { merge: true });
     setRecords((old) => [
-      ...old.filter((r) => !(r.playerId === p.id && r.event === e && r.coachUid === uid)),
+      ...old.filter((r) => !(r.playerId === p.id && r.event === e)),
       nextLocal,
     ]);
   } else {
     setRecords((old) => [
-      ...old.filter((r) => !(r.playerId === p.id && r.event === e && r.coachUid === uid)),
+      ...old.filter((r) => !(r.playerId === p.id && r.event === e)),
       nextLocal,
     ]);
   }
@@ -142,26 +147,23 @@ function NumberField({
 
   const currentUid = user?.uid ?? "demo";
 
-  // 試合評価（全コーチ合計：A=5, B=3, C=1。6人評価なら最大30点）
+  // ▼ ここに入れる（gameTotalFor / gameCountFor / sharedTotal / sorted）
   const gameTotalFor = (p: Player) =>
     ratings
       .filter((r) => r.playerId === p.id)
       .reduce((sum, r) => sum + gamePoints(r.game), 0);
 
-  // 評価したコーチ人数（表示用）
   const gameCountFor = (p: Player) =>
     ratings.filter((r) => r.playerId === p.id && r.game).length;
 
-  // 総合点（数値6項目［自分の記録］＋ 試合評価［全コーチ合計］）
-  const coachTotal = (p: Player) => {
-    const myRecords = records.filter((r) => r.coachUid === currentUid);
-    return numericTotal(players, myRecords, p) + gameTotalFor(p);
-  };
+  const sharedTotal = (p: Player) =>
+    numericTotal(players, records, p) + gameTotalFor(p);
 
   const sorted = useMemo(
-    () => [...players].sort((a, b) => coachTotal(b) - coachTotal(a)),
-    [players, records, ratings, currentUid]
+    () => [...players].sort((a, b) => sharedTotal(b) - sharedTotal(a)),
+    [players, records, ratings]
   );
+
 
   if (firebaseConfigured && !user) return <main className="auth-wrap"><section className="auth-card">
     <div className="brand-mark">IO</div><h1>IO KICKERS</h1><p>セレクション採点システム</p>
