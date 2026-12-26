@@ -24,10 +24,12 @@ export default function App() {
   const [notice,setNotice] = useState("");
   const [newName,setNewName] = useState("");
 const ADMIN_UIDS: string[] = [
-  "V7CoIYtjlKMlYRYgqC0VRe5U8D72"
+  "V7CoIYtjlKMlYRYgqC0VRe5U8D72",
+  "JTF45YnL1HUZSAJdz67hUYIJxYm1"
 ];
 const ADMIN_EMAILS: string[] = [
-  "hyodo@iokickers.local"
+  "hyodo@iokickers.local",
+  "ka2sangtr32@yahoo.co.jp"
 ];
 
   useEffect(()=> {
